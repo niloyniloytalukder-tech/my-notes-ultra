@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#6655e8">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>My Notes Ultra</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--bg:#f4f5fa;--text:#222;--card:#fff;--field:#fff;--muted:#777;--line:#ddd;--purple:#6655e8}
+body.dark{color-scheme:dark;--bg:#151622;--text:#f1f1f5;--card:#232536;--field:#202233;--muted:#b6b7c5;--line:#414356}
+body{margin:0;font-family:system-ui,-apple-system,"Noto Sans Bengali",Arial,sans-serif;background:var(--bg);color:var(--text);transition:background .2s,color .2s}
+header{background:linear-gradient(135deg,#6655e8,#8c72f4);color:#fff;padding:24px 20px 26px;border-radius:0 0 26px 26px}
+.header-row{max-width:650px;margin:auto;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+header h1{margin:0;font-size:28px}header p{margin:7px 0 0;opacity:.9}
+#theme{background:#ffffff25;border:1px solid #ffffff55;font-size:20px;padding:9px 12px}
+.container{padding:20px;max-width:650px;margin:auto}
+h2{font-size:20px;margin:22px 0 12px}
+input,textarea{width:100%;padding:14px;border:1px solid var(--line);border-radius:12px;margin-bottom:12px;font:inherit;font-size:16px;background:var(--field);color:var(--text)}
+textarea{height:145px;resize:vertical}
+button{border:0;padding:12px 16px;border-radius:11px;background:#6655e8;color:white;font-size:15px;font-weight:600;cursor:pointer}
+button:active{opacity:.8}#save{width:100%}
+.hint{color:var(--muted);font-size:13px;margin-top:8px}
+#search{margin-top:8px;margin-bottom:4px}
+.note{background:var(--card);padding:16px;border-radius:15px;margin-top:13px;box-shadow:0 3px 12px #0000000d;overflow-wrap:anywhere;border:1px solid transparent}
+.note.pinned{border-color:#e5b93b}
+.note h3{margin:0 0 8px;font-size:18px}.note p{white-space:pre-wrap;line-height:1.55;margin:0}
+.meta{font-size:12px;color:var(--muted);margin-top:10px}
+.actions{display:flex;gap:9px;margin-top:14px;flex-wrap:wrap}.actions button{flex:1;min-width:90px}
+.edit{background:#2585d8}.delete{background:#df4b4b}.pin{background:#d69a18}.pin.active{background:#8b650e}
+#empty{text-align:center;color:var(--muted);padding:24px 8px}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}
+.tools button{width:100%;min-height:46px}.share{background:#168b58}.backup{background:#5265b8}.pdf{background:#b56a20}.lock{background:#555}
+#lockScreen{position:fixed;inset:0;background:var(--bg);z-index:20;display:none;align-items:center;justify-content:center;padding:24px}
+#lockScreen .panel{width:100%;max-width:380px;background:var(--card);padding:24px;border-radius:18px;text-align:center;box-shadow:0 8px 30px #0002}
+#lockScreen input{margin-top:16px} .danger{background:#df4b4b}
+@media print{header,.container>h2,.container>input,.container>textarea,.container>#save,.hint,.tools,.actions{display:none!important}body{background:white;color:black}.note{break-inside:avoid;box-shadow:none;border:1px solid #ccc;color:black}}
+</style>
+</head>
+<body>
+<header><div class="header-row"><div><h1>📝 My Notes Ultra</h1><p>তোমার ব্যক্তিগত নোটবুক</p></div><button id="theme" aria-label="ডার্ক মোড চালু বা বন্ধ">🌙</button></div></header>
+<main class="container">
+<h2 id="formHeading">নতুন নোট লিখো</h2>
+<input id="title" maxlength="100" placeholder="নোটের শিরোনাম">
+<textarea id="content" placeholder="এখানে তোমার নোট লিখো..."></textarea>
+<button id="save">💾 নোট সেভ করো</button>
+<p class="hint">নোট এই ব্রাউজারের ফোনের স্টোরেজে সংরক্ষিত থাকবে। ব্রাউজারের ডেটা মুছে ফেললে নোটও মুছে যেতে পারে।</p>
+<h2>আমার নোটগুলো</h2>
+<input id="search" type="search" placeholder="🔍 নোট খুঁজুন...">
+<div class="tools">
+<button class="pdf" id="pdfBtn">📄 PDF / প্রিন্ট</button>
+<button class="share" id="shareBtn">📤 নোট শেয়ার</button>
+<button class="backup" id="backupBtn">☁️ ব্যাকআপ ফাইল</button>
+<button class="backup" id="restoreBtn">📥 ব্যাকআপ ফেরত</button>
+<button class="lock" id="pinBtn">🔐 PIN সেট / বদল</button>
+<button class="lock" id="lockNowBtn">🔒 এখনই লক</button>
+</div>
+<input id="restoreFile" type="file" accept="application/json,.json" hidden>
+<div id="notes"></div>
+</main>
+<div id="lockScreen"><div class="panel"><h2>🔒 My Notes লক</h2><p id="lockMessage">অ্যাপ খুলতে PIN দাও</p><input id="unlockPin" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" autocomplete="off"><button id="unlockBtn" style="width:100%">আনলক</button></div></div>
+<script>
+const STORAGE_KEY='myNotes';
+let notes=[];
+try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(Array.isArray(saved))notes=saved.map(n=>({...n,createdAt:n.createdAt||new Date().toISOString(),updatedAt:n.updatedAt||n.createdAt||new Date().toISOString(),pinned:!!n.pinned,id:n.id||makeId()}));}catch(e){notes=[];}
+let editId=null;
+const titleEl=document.getElementById('title'),contentEl=document.getElementById('content');
+function makeId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(notes));return true}catch(e){alert('নোট সংরক্ষণ করা যায়নি। ফোনে জায়গা খালি আছে কি না দেখো।');return false}}
+function dateText(value){try{return new Intl.DateTimeFormat('bn-BD',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value))}catch(e){return ''}}
+function resetForm(){titleEl.value='';contentEl.value='';editId=null;document.getElementById('formHeading').textContent='নতুন নোট লিখো';document.getElementById('save').textContent='💾 নোট সেভ করো'}
+function saveNote(){const title=titleEl.value.trim(),content=contentEl.value.trim();if(!title||!content){alert('নোটের শিরোনাম ও লেখা দুটোই দাও!');return}
+const now=new Date().toISOString();if(editId!==null){const n=notes.find(x=>x.id===editId);if(n){n.title=title;n.content=content;n.updatedAt=now}}else{notes.unshift({id:makeId(),title,content,createdAt:now,updatedAt:now,pinned:false})}
+if(persist()){resetForm();showNotes()}}
+function showNotes(){const area=document.getElementById('notes');area.replaceChildren();const query=document.getElementById('search').value.trim().toLocaleLowerCase();const filtered=notes.filter(n=>(n.title+' '+n.content).toLocaleLowerCase().includes(query)).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||new Date(b.updatedAt)-new Date(a.updatedAt));
+if(!filtered.length){const p=document.createElement('p');p.id='empty';p.textContent=notes.length?'কোনো মিল পাওয়া যায়নি।':'এখনো কোনো নোট নেই। প্রথম নোটটি লিখে ফেলো!';area.appendChild(p);return}
+filtered.forEach(note=>{const card=document.createElement('article');card.className='note'+(note.pinned?' pinned':'');const h=document.createElement('h3');h.textContent=(note.pinned?'📌 ':'')+note.title;const p=document.createElement('p');p.textContent=note.content;const meta=document.createElement('div');meta.className='meta';meta.textContent='শেষ আপডেট: '+dateText(note.updatedAt);const actions=document.createElement('div');actions.className='actions';
+const pin=document.createElement('button');pin.className='pin'+(note.pinned?' active':'');pin.textContent=note.pinned?'📌 পিন খুলুন':'📌 পিন';pin.addEventListener('click',()=>{note.pinned=!note.pinned;if(persist())showNotes()});
+const edit=document.createElement('button');edit.className='edit';edit.textContent='✏️ এডিট';edit.addEventListener('click',()=>editNote(note.id));
+const del=document.createElement('button');del.className='delete';del.textContent='🗑️ ডিলিট';del.addEventListener('click',()=>deleteNote(note.id));actions.append(pin,edit,del);card.append(h,p,meta,actions);area.appendChild(card)})}
+function editNote(id){const n=notes.find(x=>x.id===id);if(!n)return;titleEl.value=n.title;contentEl.value=n.content;editId=id;document.getElementById('formHeading').textContent='নোট এডিট করো';document.getElementById('save').textContent='💾 পরিবর্তন সেভ করো';window.scrollTo({top:0,behavior:'smooth'})}
+function deleteNote(id){if(confirm('এই নোটটি মুছে ফেলবে?')){notes=notes.filter(n=>n.id!==id);if(persist()){if(editId===id)resetForm();showNotes()}}}
+const themeButton=document.getElementById('theme');function setTheme(dark){document.body.classList.toggle('dark',dark);themeButton.textContent=dark?'☀️':'🌙';try{localStorage.setItem('myNotesTheme',dark?'dark':'light')}catch(e){}}
+let darkMode=false;try{darkMode=localStorage.getItem('myNotesTheme')==='dark'}catch(e){}setTheme(darkMode);
+themeButton.addEventListener('click',()=>setTheme(!document.body.classList.contains('dark')));
+document.getElementById('save').addEventListener('click',saveNote);document.getElementById('search').addEventListener('input',showNotes);
+
+// PDF: Android-এর Print মেনু থেকে Save as PDF বেছে নাও।
+document.getElementById('pdfBtn').addEventListener('click',()=>{if(!notes.length){alert('PDF করার মতো কোনো নোট নেই।');return}window.print()});
+function allNotesText(){return notes.map(n=>`${n.pinned?'📌 ':''}${n.title}\n${n.content}\nশেষ আপডেট: ${dateText(n.updatedAt)}`).join('\n\n--------------------\n\n')}
+document.getElementById('shareBtn').addEventListener('click',async()=>{if(!notes.length){alert('শেয়ার করার মতো কোনো নোট নেই।');return}const text=allNotesText();try{if(navigator.share)await navigator.share({title:'আমার My Notes',text});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);alert('নোট কপি হয়েছে। এখন WhatsApp-এ পেস্ট করে পাঠাও।')}else{prompt('নোট কপি করো:',text)}}catch(e){if(e.name!=='AbortError')alert('শেয়ার করা যায়নি। আবার চেষ্টা করো।')}});
+function downloadFile(name,content,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
+document.getElementById('backupBtn').addEventListener('click',()=>{const data={app:'My Notes Pro',version:1,exportedAt:new Date().toISOString(),notes};downloadFile('my-notes-backup.json',JSON.stringify(data,null,2),'application/json');alert('ব্যাকআপ ফাইল ডাউনলোড হয়েছে। Google Drive-এ রাখতে Drive অ্যাপে ফাইলটি আপলোড করো।')});
+document.getElementById('restoreBtn').addEventListener('click',()=>document.getElementById('restoreFile').click());
+document.getElementById('restoreFile').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{const data=JSON.parse(await file.text()),incoming=Array.isArray(data)?data:data.notes;if(!Array.isArray(incoming))throw Error('invalid');if(!confirm(`ব্যাকআপে ${incoming.length}টি নোট আছে। বর্তমান নোটের সঙ্গে যোগ করব?`))return;const known=new Set(notes.map(n=>n.id));const restored=incoming.filter(n=>n&&typeof n.title==='string'&&typeof n.content==='string').map(n=>({...n,id:n.id||makeId(),createdAt:n.createdAt||new Date().toISOString(),updatedAt:n.updatedAt||new Date().toISOString(),pinned:!!n.pinned})).filter(n=>!known.has(n.id));notes=[...restored,...notes];if(persist()){showNotes();alert(`${restored.length}টি নতুন নোট ফেরত এসেছে।`)}}catch(err){alert('ব্যাকআপ ফাইলটি সঠিক নয়।')}finally{e.target.value=''}});
+
+// PIN convenience lock; it is not encryption and does not protect the HTML/local storage from technical access.
+const PIN_KEY='myNotesPinHash';
+async function hashPin(pin){const bytes=new TextEncoder().encode(pin);const digest=await crypto.subtle.digest('SHA-256',bytes);return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('')}
+document.getElementById('pinBtn').addEventListener('click',async()=>{const pin=prompt('নতুন ৪-৮ সংখ্যার PIN দাও:');if(pin===null)return;if(!/^\d{4,8}$/.test(pin)){alert('৪ থেকে ৮ সংখ্যার PIN দাও।');return}if(!crypto.subtle){alert('এই ব্রাউজারে নিরাপদ PIN সেট করা যাচ্ছে না।');return}try{localStorage.setItem(PIN_KEY,await hashPin(pin));alert('PIN সেট হয়েছে। এখন থেকে লক করতে পারবে।')}catch(e){alert('PIN সংরক্ষণ করা যায়নি।')}});
+function lockApp(){if(!localStorage.getItem(PIN_KEY)){alert('আগে PIN সেট করো।');return}document.getElementById('lockScreen').style.display='flex';document.getElementById('unlockPin').value='';document.getElementById('unlockPin').focus()}
+document.getElementById('lockNowBtn').addEventListener('click',lockApp);
+document.getElementById('unlockBtn').addEventListener('click',async()=>{const pin=document.getElementById('unlockPin').value;if(!pin)return;try{const saved=localStorage.getItem(PIN_KEY);if(await hashPin(pin)===saved){document.getElementById('lockScreen').style.display='none';document.getElementById('unlockPin').value='';document.getElementById('lockMessage').textContent='অ্যাপ খুলতে PIN দাও'}else{document.getElementById('lockMessage').textContent='PIN মেলেনি। আবার চেষ্টা করো।';document.getElementById('unlockPin').value=''}}catch(e){alert('PIN যাচাই করা যায়নি।')}});
+document.getElementById('unlockPin').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('unlockBtn').click()});
+if(localStorage.getItem(PIN_KEY))lockApp();
+persist();showNotes();
+if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {})); }
+</script>
+</body>
+</html>
